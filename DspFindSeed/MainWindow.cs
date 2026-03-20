@@ -1,424 +1,516 @@
-﻿using System;
-using System.Diagnostics;
-using System.Globalization;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
 using System.Text;
 using System.Threading;
 using Newtonsoft.Json;
-using System.Windows.Forms;
-using System.IO;
-using System.Windows;
-using MessageBox = System.Windows.Forms.MessageBox;
-using ThreadState = System.Threading.ThreadState;
-using System.ComponentModel;
-using ComboBox = System.Windows.Controls.ComboBox;
 
 namespace DspFindSeed
 {
     public partial class MainWindow
     {
-        private void FetchPlanetTypeCondition(ComboBox planetType,int index,SearchCondition condition)
-        {
-            var select = planetType.SelectedIndex;
-            if (select < 0)
-                select = 0;
-            condition.planetNames[index] = select;
-            if (select > 0)
-            {
-                if(!condition.planetNameCounts.ContainsKey(select))
-                    condition.planetNameCounts.Add(select,1);
-                else
-                    condition.planetNameCounts[select]++;
-            }
-        }
-        private SearchCondition FetchCondition ()
-        {
-            var condition = new SearchCondition ();
-            condition.planetCount1     = int.Parse (planetCount1.Text);
-            condition.planetCount2     = int.Parse (planetCount2.Text);
-            condition.planetCount3     = int.Parse (planetCount3.Text);
-            condition.gasSpeed         = float.Parse (MaxGasSpeed.Text);
-            condition.dysonLumino      = float.Parse (dysonLumino.Text);
-            condition.distanceToBirth  = float.Parse (distanceToBirth.Text);
-            condition.isInDsp          = IsInDsp.IsChecked ?? false;
-            condition.isInDsp2         = IsInDsp2.IsChecked ?? false;
-            condition.resourceCount[0] = int.Parse (resource0.Text);
-            condition.resourceCount[1] = int.Parse (resource1.Text);
-            condition.resourceCount[2] = int.Parse (resource2.Text);
-            condition.resourceCount[3] = int.Parse (resource3.Text);
-            condition.resourceCount[4] = int.Parse (resource4.Text);
-            condition.resourceCount[5] = int.Parse (resource5.Text);
-            var select = StarType.SelectedIndex;
-            if (select < 0)
-                select = 0;
-            condition.starType         = (enumStarType)select;
-            FetchPlanetTypeCondition(PlanetType1, 0, condition);
-            FetchPlanetTypeCondition(PlanetType2, 1, condition);
-            FetchPlanetTypeCondition(PlanetType3, 2, condition);
-            FetchPlanetTypeCondition(PlanetType4, 3, condition);
-            FetchPlanetTypeCondition(PlanetType5, 4, condition);
-            FetchPlanetTypeCondition(PlanetType6, 5, condition);
-            
-            var boolResource6 = resource6.IsChecked ?? false;
-            condition.resourceCount[6]  = boolResource6 ? 1 : 0;
-            condition.resourceCount[7]  = int.Parse (resource7.Text);
-            condition.resourceCount[8]  = int.Parse (resource8.Text);
-            condition.resourceCount[9]  = int.Parse (resource9.Text);
-            condition.resourceCount[10] = int.Parse (resource10.Text);
-            condition.resourceCount[11] = int.Parse (resource11.Text);
-            condition.resourceCount[12] = int.Parse (resource12.Text);
-            condition.resourceCount[13] = int.Parse (resource13.Text);
-
-            condition.hasWater          = resource1000.IsChecked ?? false;
-            condition.hasAcid           = resource1116.IsChecked ?? false;
-            condition.starCount         = int.Parse (starCount.Text);
-            condition.IsLogResource     = IsLogResource.IsChecked ?? false;
-            return condition;
-        }
-
-        private void SetCondition (SearchCondition condition)
-        {
-            planetCount1.Text      = condition.planetCount1.ToString ();
-            planetCount2.Text      = condition.planetCount2.ToString ();
-            planetCount3.Text      = condition.planetCount3.ToString ();
-            MaxGasSpeed.Text       = condition.gasSpeed.ToString (CultureInfo.InvariantCulture);
-            dysonLumino.Text       = condition.dysonLumino.ToString (CultureInfo.InvariantCulture);
-            distanceToBirth.Text   = condition.distanceToBirth.ToString (CultureInfo.InvariantCulture);
-            StarType.SelectedIndex = condition.starType.GetHashCode ();
-            
-            PlanetType1.SelectedIndex = condition.planetNames[0].GetHashCode ();
-            PlanetType2.SelectedIndex = condition.planetNames[1].GetHashCode ();
-            PlanetType3.SelectedIndex = condition.planetNames[2].GetHashCode ();
-            PlanetType4.SelectedIndex = condition.planetNames[3].GetHashCode ();
-            PlanetType5.SelectedIndex = condition.planetNames[4].GetHashCode ();
-            PlanetType6.SelectedIndex = condition.planetNames[5].GetHashCode ();
-            
-            IsInDsp.IsChecked  = condition.isInDsp;
-            IsInDsp2.IsChecked = condition.isInDsp2;
-
-            resource0.Text  = condition.resourceCount[0].ToString ();
-            resource1.Text  = condition.resourceCount[1].ToString ();
-            resource2.Text  = condition.resourceCount[2].ToString ();
-            resource3.Text  = condition.resourceCount[3].ToString ();
-            resource4.Text  = condition.resourceCount[4].ToString ();
-            resource5.Text  = condition.resourceCount[5].ToString ();
-            resource7.Text  = condition.resourceCount[7].ToString ();
-            resource8.Text  = condition.resourceCount[8].ToString ();
-            resource9.Text  = condition.resourceCount[9].ToString ();
-            resource10.Text = condition.resourceCount[10].ToString ();
-            resource11.Text = condition.resourceCount[11].ToString ();
-            resource12.Text = condition.resourceCount[12].ToString ();
-            resource13.Text = condition.resourceCount[13].ToString ();
-
-            resource6.IsChecked     = condition.resourceCount[6] > 0;
-            resource1000.IsChecked  = condition.hasWater;
-            resource1116.IsChecked  = condition.hasAcid;
-            IsLogResource.IsChecked = condition.IsLogResource;
-
-            starCount.Text = condition.starCount.ToString ();
-        }
-
-        
         protected override void OnClosing(CancelEventArgs e)
         {
             base.OnClosing(e);
-            var msg = "确认退出吗？";
             if (curThread != null)
             {
-                msg += "\n正在搜索ID，搜索到 ：" + curId + ";\n 已命中种子数量：" + curSeeds + ";最后命中的是：" + lastSeedId + "是否终止搜索并退出程序？";
+                curThread.Abort();
             }
-            else
-            {
-                msg += "\n当前搜索已结束或者尚未搜索，可以安全退出";
-            }
-            if (MessageBox.Show(msg, "退出询问", MessageBoxButtons.OKCancel) == System.Windows.Forms.DialogResult.OK)
-            {
-                if (curThread != null)
-                    curThread.Abort();
-                e.Cancel = false;
-            }
-            else
-            {
-                e.Cancel = true;
-            }
+            e.Cancel = false;
         }
 
-        private void ComboBox_SelectionChanged_Necessary(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        void ResetMinCondition ()
         {
-            curSelectIndex = necessaryCondition.SelectedIndex;
-            if (curSelectIndex < 0)
+            if (searchNecessaryConditions.Count == 0)
                 return;
-            SetCondition (searchNecessaryConditions[curSelectIndex]);
-            curSelectLog = false;
-        }
-
-        private void ComboBox_SelectionChanged_Log(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
-        {
-            curSelectIndex = LogCondition.SelectedIndex;
-            if (curSelectIndex < 0)
-                return;
-            SetCondition (searchLogConditions[curSelectIndex]);
-            curSelectLog = true;
-        }
-
-        private void Button_Click_AddNecessary(object sender, System.Windows.RoutedEventArgs e)
-        {
-            searchNecessaryConditions.Add (FetchCondition ());
-            necessaryCondition.Items.Add ("条件" + searchNecessaryConditions.Count);
-            curSelectIndex = searchNecessaryConditions.Count - 1;
-            necessaryCondition.Text = (string)necessaryCondition.Items[curSelectIndex];
-        }
-
-        private void Button_Click_AddLog(object sender, System.Windows.RoutedEventArgs e)
-        {
-            searchLogConditions.Add (FetchCondition ());
-            LogCondition.Items.Add ("条件" + searchLogConditions.Count);
-            curSelectIndex = searchLogConditions.Count - 1;
-            LogCondition.Text = (string)LogCondition.Items[curSelectIndex];
-        }
-
-        private void Button_Click_Del(object sender, System.Windows.RoutedEventArgs e)
-        {
-            if (curSelectIndex < 0)
-                return;
-            if (curSelectLog)
+            minConditions.Reset ();
+            foreach (var condition in searchNecessaryConditions)
             {
-                searchLogConditions.RemoveAt(curSelectIndex);
-                RefreshConditionUi ();
-            }
-            else
-            {
-                searchNecessaryConditions.RemoveAt(curSelectIndex);
-                RefreshConditionUi ();
+                if (minConditions.planetCount1 > condition.planetCount1)
+                    minConditions.planetCount1 = condition.planetCount1;
+                if (minConditions.planetCount2 > condition.planetCount2)
+                    minConditions.planetCount2 = condition.planetCount2;
+                if (minConditions.planetCount3 > condition.planetCount3)
+                    minConditions.planetCount3 = condition.planetCount3;
+                if (minConditions.gasSpeed > condition.gasSpeed)
+                    minConditions.gasSpeed = condition.gasSpeed;
+                if (minConditions.dysonLumino > condition.dysonLumino)
+                    minConditions.dysonLumino = condition.dysonLumino;
+                if (minConditions.distanceToBirth < condition.distanceToBirth)
+                    minConditions.distanceToBirth = condition.distanceToBirth;
+                if (!condition.isInDsp)
+                    minConditions.isInDsp = false;
+                if (!condition.hasWater)
+                    minConditions.hasWater = false;
+                if (!condition.hasAcid)
+                    minConditions.hasAcid = false;
+                if (!condition.isInDsp2)
+                    minConditions.isInDsp2 = false;
             }
         }
 
-        private void RefreshConditionUi ()
+        void SearchCustomId ()
         {
-            var cacheIndex = curSelectIndex;
-            necessaryCondition.Items.Clear();
-            LogCondition.Items.Clear();
-            for (int i = 0; i < searchNecessaryConditions.Count; i++)
+            ResetMinCondition ();
+            startTime = DateTime.Now;
+            for (int i = 0; i < CustomSeedIdS.Count; i++)
             {
-                necessaryCondition.Items.Add ("条件" + i);
+                curId = CustomSeedIdS[i];
+                var seedStarCount = CustomSeedStarCounts[i];
+                StartSearchSeedByIDAndStarCount (curId, seedStarCount);
             }
-            for (int i = 0; i < searchLogConditions.Count; i++)
-            {
-                LogCondition.Items.Add ("条件" + i);
-            }
-            
-            if (curSelectLog)
-            {
-                if(searchLogConditions.Count <= cacheIndex)
-                {
-                    cacheIndex = searchLogConditions.Count - 1;
-                }
-                curSelectIndex = cacheIndex;
-                if (curSelectIndex < 0)
-                    return;
-                LogCondition.SelectedIndex = curSelectIndex;
-                LogCondition.Text          = (string)LogCondition.Items[curSelectIndex];
-                SetCondition (searchLogConditions[curSelectIndex]);
-            }
-            else
-            {
-                if (searchNecessaryConditions.Count <= cacheIndex)
-                {
-                    cacheIndex = searchNecessaryConditions.Count - 1;
-                }
-                curSelectIndex = cacheIndex;
-                if (curSelectIndex < 0)
-                    return;
-                necessaryCondition.SelectedIndex = curSelectIndex;
-                necessaryCondition.Text          = (string)necessaryCondition.Items[curSelectIndex];
-                SetCondition (searchNecessaryConditions[curSelectIndex]);
-            }
-               
-        }
-
-        private void Button_Click_ImportFile(object sender, System.Windows.RoutedEventArgs e)
-        {
-            var dialog = new OpenFileDialog();
-            dialog.Multiselect = false;
-            dialog.Title       = "请选择文件夹";
-            dialog.Filter      = "json|*.json";
-            dialog.InitialDirectory = saveConditionPath;
-            if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-            {
-                string text = File.ReadAllText(dialog.FileName);
-                jsonCondition = JsonConvert.DeserializeObject<JsonCondition>(text);
-                searchNecessaryConditions = jsonCondition.searchNecessaryConditions;
-                searchLogConditions       = jsonCondition.searchLogConditions;
-                curSelectIndex            = 0;
-                curSelectLog              = false;
-                RefreshConditionUi ();
-            }
-        }
-
-        private void Button_Click_ExportFile(object sender, System.Windows.RoutedEventArgs e)
-        {
-            FolderBrowserDialog dialog = new FolderBrowserDialog();
-            dialog.Description = "请选择文件路径";
-            dialog.SelectedPath = saveConditionPath;
-            if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-            {
-                saveConditionPath = dialog.SelectedPath;
-                SaveConditionPath.Text = saveConditionPath;
-                jsonCondition.searchNecessaryConditions = searchNecessaryConditions;
-                jsonCondition.searchLogConditions = searchLogConditions;
-                //string text = JsonMapper.ToJson(jsonCondition);
-                string text = JsonConvert.SerializeObject(jsonCondition);
-                fileName = FileName.Text;
-                System.IO.File.WriteAllText(saveConditionPath + "\\conditon_" + fileName + ".json", text, Encoding.UTF8);
-            }
-        }
-
-        private void Button_Click_ImportSeedFile (object sender, System.Windows.RoutedEventArgs e)
-        {
-            var dialog = new OpenFileDialog();
-            dialog.Multiselect      = false;
-            dialog.Title            = "请选择文件夹";
-            dialog.Filter           = "csv|*.csv";
-            dialog.InitialDirectory = saveConditionPath;
-            if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-            {
-                var path    = Path.GetDirectoryName (dialog.FileName);
-               
-                if (!CsvUtil.OpenCSV (Path.GetDirectoryName (dialog.FileName) + "\\"+ Path.GetFileName (dialog.FileName), out CustomSeedIdS,out CustomSeedStarCounts))
-                {
-                    if (MessageBox.Show ("该文件没有找到正确的种子ID", "重新输入",MessageBoxButtons.OKCancel ) == System.Windows.Forms.DialogResult.OK)
-                    {
-                        Button_Click_ImportSeedFile (sender, e);
-                    }
-                }
-            }
-        }
-
-        private void Button_Click_ConfigSave(object sender, System.Windows.RoutedEventArgs e)
-        {
-            searchConfig.times = int.Parse (searchTimes.Text);
-            searchConfig.onceCount = int.Parse (searchOnceCount.Text);
-            searchConfig.magCount = int.Parse(MagCount.Text);
-            searchConfig.bluePlanetCount = int.Parse (BluePlanetCount.Text);
-            searchConfig.oPlanetCount = int.Parse (OPlanetCount.Text);
-            searchConfig.curMinSearchStarSelectIndex = SearchMinStarCount.SelectedIndex;
-            searchConfig.curMaxSearchSelectIndex = SearchMaxStarCount.SelectedIndex;
-            string text = JsonConvert.SerializeObject(searchConfig);
-            System.IO.File.WriteAllText(saveConditionPath + "\\config.json", text, Encoding.UTF8);
-            MessageBox.Show("保存成功，下次打开会继承当前搜索的全局的配置，包括单次搜索数量、搜索次数、恒星数区间、磁石、蓝巨、0型数量", "成功", MessageBoxButtons.OKCancel);
-        }
-
-        private void Button_Click_Stop (object sender, System.Windows.RoutedEventArgs e)
-        {
-            if (curThread == null || curThread.ThreadState == ThreadState.Aborted || curThread.ThreadState == ThreadState.Stopped)
-                return;
             var curTime = (DateTime.Now - startTime).TotalSeconds;
-            if(MessageBox.Show ("正在搜索ID，搜索到 ：" + curId + "；已用时：" + curTime + ";\n 已命中种子数量：" + curSeeds + ";最后命中的是：" + lastSeedId + "是否终止搜索？" , "终止搜索",MessageBoxButtons.OKCancel ) == System.Windows.Forms.DialogResult.OK)
+            PostMessage (new
             {
-                curThread.Abort();
-                curThread = null;
-            }
-          
+                action = "searchComplete",
+                message = "搜索自定义种子结束",
+                time = curTime,
+                seeds = curSeeds,
+                lastSeed = lastSeedId,
+                progress = 1.0
+            });
         }
 
-        void normalSearch ()
+        void StartSearchSeed ()
         {
-            curSeeds        = 0;
-            lastSeedId      = 0;
-            fileName        = FileName.Text;
-            magCount        = int.Parse(MagCount.Text);
-            bluePlanetCount = int.Parse (BluePlanetCount.Text);
-            oPlanetCount = int.Parse (OPlanetCount.Text);
-            if (curThread != null)
-                curThread.Abort();
-            curThread = new Thread(StartSearchSeed);
-            curThread.Start();
+            ResetMinCondition ();
+            startTime = DateTime.Now;
+            for (int j = 0; j < times; j++)
+            {
+                for (int i = startId + onceCount * j, max = startId + onceCount * (j + 1); i < max; i++)
+                {
+                    curId = i;
+                    SearchGalaxyDataBySeedID (curId);
+                }
+                var curTime = (DateTime.Now - startTime).TotalSeconds;
+                var isComplete = j == times - 1;
+                processValue = (j + 1) * 1.0f / times;
+                PostMessage (new
+                {
+                    action = isComplete ? "searchComplete" : "searchProgress",
+                    curId,
+                    time = curTime,
+                    seeds = curSeeds,
+                    lastSeed = lastSeedId,
+                    progress = processValue
+                });
+            }
         }
-        private void Button_Click_Start(object sender, System.Windows.RoutedEventArgs e)
+
+        private string GetEnumName (enumStarType type)
         {
-            var minStarCountItem = SearchMinStarCount.SelectionBoxItem;
-            var maxStarCountItem = SearchMaxStarCount.SelectionBoxItem;
-            var minStarCount = minStarCountItem != null && minStarCountItem.GetType() != typeof(string) ? (int) minStarCountItem : -1;
-            var maxStarCount = maxStarCountItem != null && maxStarCountItem.GetType() != typeof(string) ? (int) maxStarCountItem : -1;
-            if (minStarCount <= 0 &&  maxStarCount <=0)
+            switch (type)
             {
-                MessageBox.Show("星区数量至少选一个值，代表搜指定数量的；选两个代表搜区间内的", "失败", MessageBoxButtons.OKCancel);
-                return;
+                case enumStarType.None:        return "未知星系";
+                case enumStarType.AStar:       return "A型恒星";
+                case enumStarType.BlackHole:   return "黑洞";
+                case enumStarType.BlueStar:    return "蓝巨星";
+                case enumStarType.BornStar:    return "初始星系";
+                case enumStarType.BStar:       return "B型恒星";
+                case enumStarType.NeutronStar: return "中子星";
+                case enumStarType.NormalStar:  return "MKGF普通星系";
+                case enumStarType.OStar:       return "O型恒星";
+                case enumStarType.WhiteDwarf:  return "白矮星";
+                case enumStarType.OtherGiantStar: return "红黄或白巨星";
+                default: return "未知星系";
             }
-            curMinSearchStarCount = 0;
-            curMaxSearchStarCount = 0;
-            if (minStarCount <= 0)
+        }
+
+        private enumStarType GetStarType (StarData star)
+        {
+            switch (star.type)
             {
-                curMinSearchStarCount = maxStarCount;
-                curMaxSearchStarCount = curMinSearchStarCount;
-            }
-            else if (maxStarCount <= 0)
-            {
-                curMinSearchStarCount = minStarCount;
-                curMaxSearchStarCount = curMinSearchStarCount;
-            }
-            else if (minStarCount == maxStarCount)
-            {
-                curMinSearchStarCount = minStarCount;
-                curMaxSearchStarCount = curMinSearchStarCount;
-            }
-            else if (maxStarCount > minStarCount)
-            {
-                curMinSearchStarCount = minStarCount;
-                curMaxSearchStarCount = maxStarCount;
-            }
-            else if (maxStarCount < minStarCount)
-            {
-                curMinSearchStarCount = maxStarCount;
-                curMaxSearchStarCount = minStarCount;
-            }
-            switch (StartType.SelectedIndex)
-            {
-                case 0:
-                    startId   = int.Parse (seedID.Text);
-                    onceCount = int.Parse (searchOnceCount.Text);
-                    times     = int.Parse (searchTimes.Text);
-                    logInit   = false;
-                    var total = onceCount * times;
-                    if (total > 1000000)
+                case EStarType.MainSeqStar:
+                    switch (star.spectr)
                     {
-                        if(MessageBox.Show ("开始ID：" + startId + "，每次搜索：" + onceCount + "个，一共搜索：" + times + "次，是否开始搜索？（总搜索次数大于100万会弹出，以防误操作）" , "开始搜索",MessageBoxButtons.OKCancel ) == System.Windows.Forms.DialogResult.OK)
+                        case ESpectrType.O: return enumStarType.OStar;
+                        case ESpectrType.B: return enumStarType.BStar;
+                        case ESpectrType.A: return enumStarType.AStar;
+                        default: return enumStarType.NormalStar;
+                    }
+                case EStarType.BlackHole:   return enumStarType.BlackHole;
+                case EStarType.NeutronStar: return enumStarType.NeutronStar;
+                case EStarType.WhiteDwarf:  return enumStarType.WhiteDwarf;
+                case EStarType.GiantStar:
+                    if (GetStarTypeString (star) == "蓝巨星")
+                        return enumStarType.BlueStar;
+                    else
+                        return enumStarType.OtherGiantStar;
+            }
+            return enumStarType.None;
+        }
+
+        private SearchCondition GetMagStarData (StarData star, int i, GalaxyData galaxyData, SearchCondition condition, ref int curMagCount)
+        {
+            var data = GetNormalPlanetData (star, galaxyData, condition, ref curMagCount);
+            if (data == null) return null;
+            if (star.planetCount < condition.planetCount3) return null;
+            if (star.dysonLumino < condition.dysonLumino) return null;
+            double distanceToBirth = 0;
+            if (i > 0)
+                distanceToBirth = (float)(star.uPosition - galaxyData.stars[0].uPosition).magnitude / 2400000.0f;
+            if (distanceToBirth > condition.distanceToBirth) return null;
+            bool isInDsp = star.dysonRadius * 2 > star.planets[0].sunDistance;
+            if (condition.isInDsp && !isInDsp) return null;
+            bool isInDsp2 = star.planets.Length >= 2 && star.dysonRadius * 2 > star.planets[1].sunDistance;
+            if (condition.isInDsp2 && !isInDsp2) return null;
+
+            data.planetCount3    = star.planetCount;
+            data.dysonLumino     = star.dysonLumino;
+            data.distanceToBirth = distanceToBirth;
+            data.isInDsp         = isInDsp;
+            data.isInDsp2        = isInDsp2;
+            data.starType        = GetStarType (star);
+            return data;
+        }
+
+        private SearchCondition GetNormalPlanetData (StarData star, GalaxyData galaxyData, SearchCondition condition, ref int curMagCount)
+        {
+            bool            hasWater = false;
+            bool            hasAcid  = false;
+            var             count1   = 0;
+            var             count2   = 0;
+            var             gas      = 0;
+            var             gasSpeed = 0f;
+            SearchCondition data     = new SearchCondition ();
+            for (int j = 0; j < star.planets.Length; j++)
+            {
+                var planet = star.planets[j];
+                var ResourceCounts = PlanetModelingManager.RefreshPlanetData (planet);
+                if (AllPlanetNameDictionary.TryGetValue (GetPlanetTypeString(planet), out int index))
+                {
+                    data.planetNames[j] = index;
+                    if (!data.planetNameCounts.ContainsKey (index))
+                        data.planetNameCounts.Add (index, 1);
+                    else
+                        data.planetNameCounts[index]++;
+                }
+                if (planet.waterItemId == 1000) hasWater = true;
+                if (planet.waterItemId == 1116) hasAcid  = true;
+                if (planet.orbitAroundPlanet != null) count1++;
+                if (GetPlanetSingularityString (planet).Contains("潮汐锁定永昼永夜")) count2++;
+                if (planet.type == EPlanetType.Gas)
+                {
+                    gas++;
+                    if (GetPlanetTypeString(planet) == "气态巨星" && gasSpeed < planet.gasSpeeds[1])
+                        gasSpeed = planet.gasSpeeds[1];
+                }
+                if (planet.type != EPlanetType.Gas && ResourceCounts != null)
+                {
+                    for (int k = 0; k < data.resourceCount.Length; k++)
+                        data.resourceCount[k] += ResourceCounts[k + 1];
+                    curMagCount += ResourceCounts[14];
+                }
+            }
+            if (gas >= 2) count1   -= gas - 1;
+            if (count1 < 0) count1 =  0;
+            if (count1 < condition.planetCount1) return null;
+            if (count2 < condition.planetCount2) return null;
+            if (!hasWater && condition.hasWater) return null;
+            if (!hasAcid && condition.hasAcid) return null;
+            if (gasSpeed < condition.gasSpeed) return null;
+
+            data.planetCount1 = count1;
+            data.planetCount2 = count2;
+            data.hasWater     = hasWater;
+            data.hasAcid      = hasAcid;
+            data.gasSpeed     = gasSpeed;
+            data.starName     = star.displayName;
+            return data;
+        }
+
+        public SearchCondition GetNormalStarData (StarData star, int i, GalaxyData galaxyData, SearchCondition condition,
+            ref int curBluePlanetCount, ref int curOPlanetCount)
+        {
+            bool isBluePlanet = GetStarTypeString (star) == "蓝巨星";
+            if (isBluePlanet) curBluePlanetCount++;
+            bool isOPlanetCount = GetStarTypeString (star) == "O型恒星";
+            if (isOPlanetCount) curOPlanetCount++;
+            if (star.planetCount < condition.planetCount3) return null;
+            if (star.dysonLumino < condition.dysonLumino) return null;
+            double toBirth = 0;
+            if (i > 0)
+                toBirth = (float)(star.uPosition - galaxyData.stars[0].uPosition).magnitude / 2400000.0f;
+            if (toBirth > condition.distanceToBirth) return null;
+            bool isInDsp = star.dysonRadius * 2 > star.planets[0].sunDistance;
+            if (condition.isInDsp && !isInDsp) return null;
+            bool isInDsp2 = star.planets.Length >= 2 && star.dysonRadius * 2 > star.planets[1].sunDistance;
+            if (condition.isInDsp2 && !isInDsp2) return null;
+            int magCount = 0;
+            var data = GetNormalPlanetData (star, galaxyData, condition, ref magCount);
+            if (data == null) return null;
+            data.planetCount3    = star.planetCount;
+            data.dysonLumino     = star.dysonLumino;
+            data.distanceToBirth = toBirth;
+            data.isInDsp         = isInDsp;
+            data.isInDsp2        = isInDsp2;
+            if (toBirth < 0.5f)
+                data.starType = enumStarType.BornStar;
+            else
+                data.starType = GetStarType (star);
+            return data;
+        }
+
+        public bool CompareStarDataWithSearchCondition (SearchCondition shortStarData, GalaxyData galaxyData, SearchCondition condition)
+        {
+            if (condition.starType != enumStarType.None && shortStarData.starType != condition.starType) return false;
+            if (shortStarData.planetCount3 < condition.planetCount3) return false;
+            if (shortStarData.dysonLumino < condition.dysonLumino) return false;
+            if (shortStarData.distanceToBirth > condition.distanceToBirth) return false;
+            if (!shortStarData.isInDsp && condition.isInDsp) return false;
+            if (shortStarData.planetCount1 < condition.planetCount1) return false;
+            if (shortStarData.planetCount2 < condition.planetCount2) return false;
+            if (shortStarData.gasSpeed < condition.gasSpeed) return false;
+            if (!shortStarData.hasWater && condition.hasWater) return false;
+            if (!shortStarData.hasAcid && condition.hasAcid) return false;
+            foreach (var pair in condition.planetNameCounts)
+            {
+                if (!shortStarData.planetNameCounts.ContainsKey (pair.Key)) return false;
+                if (shortStarData.planetNameCounts[pair.Key] < pair.Value) return false;
+            }
+            for (int k = 0; k < shortStarData.resourceCount.Length; k++)
+            {
+                if (shortStarData.resourceCount[k] < condition.resourceCount[k]) return false;
+            }
+            return true;
+        }
+
+        public void StartSearchSeedByIDAndStarCount (int id, int seedStarCount)
+        {
+            GameDesc gd = new GameDesc ();
+            gd.SetForNewGame(UniverseGen.algoVersion, id, seedStarCount, 1, 1);
+            GalaxyData galaxyData = UniverseGen.CreateGalaxy (gd);
+            if (galaxyData == null) return;
+            SearchGalaxyDataBySeedIDAndStarCount (galaxyData, seedStarCount);
+        }
+
+        public void SearchGalaxyDataBySeedID (int id)
+        {
+            for (int i = curMinSearchStarCount; i <= curMaxSearchStarCount; i++)
+            {
+                GameDesc gd = new GameDesc ();
+                gd.SetForNewGame(UniverseGen.algoVersion, id, i, 1, 1);
+                GalaxyData galaxyData = UniverseGen.CreateGalaxy (gd);
+                if (galaxyData == null) return;
+                SearchGalaxyDataBySeedIDAndStarCount (galaxyData, i);
+            }
+        }
+
+        public void SearchGalaxyDataBySeedIDAndStarCount (GalaxyData galaxyData, int starCount)
+        {
+            Dictionary<int, List<SearchCondition>> necessaryShortStarDatas = new Dictionary<int, List<SearchCondition>> ();
+            Dictionary<int, List<SearchCondition>> logShortStarDatas       = new Dictionary<int, List<SearchCondition>> ();
+            int curMagCount        = 0;
+            int curBluePlanetCount = 0;
+            int curOPlanetCount    = 0;
+            for (int i = 0, max = galaxyData.stars.Length; i < max; i++)
+            {
+                var             star      = galaxyData.stars[i];
+                SearchCondition shortData = null;
+                if (star.type != EStarType.BlackHole && star.type != EStarType.NeutronStar)
+                {
+                    shortData = GetNormalStarData (star, i, galaxyData, minConditions, ref curBluePlanetCount, ref curOPlanetCount);
+                    if (shortData == null) continue;
+                }
+                else
+                {
+                    shortData = GetMagStarData (star, i, galaxyData, minConditions, ref curMagCount);
+                    if (shortData == null) continue;
+                }
+
+                for (int j = 0, maxConditions = searchNecessaryConditions.Count; j < maxConditions; j++)
+                {
+                    var condition = searchNecessaryConditions[j];
+                    if (!CompareStarDataWithSearchCondition (shortData, galaxyData, condition)) continue;
+                    if (!necessaryShortStarDatas.ContainsKey (j))
+                        necessaryShortStarDatas.Add (j, new List<SearchCondition> ());
+                    necessaryShortStarDatas[j].Add (shortData);
+                }
+                for (int j = 0, maxConditions = searchLogConditions.Count; j < maxConditions; j++)
+                {
+                    var condition = searchLogConditions[j];
+                    if (!CompareStarDataWithSearchCondition (shortData, galaxyData, condition)) continue;
+                    if (!logShortStarDatas.ContainsKey (j))
+                        logShortStarDatas.Add (j, new List<SearchCondition> ());
+                    logShortStarDatas[j].Add (shortData);
+                }
+            }
+            if (curMagCount < magCount) return;
+            if (curBluePlanetCount < bluePlanetCount) return;
+            if (curOPlanetCount < oPlanetCount) return;
+            bool isFail = false;
+            for (int j = 0, maxConditions = searchNecessaryConditions.Count; j < maxConditions; j++)
+            {
+                if (!necessaryShortStarDatas.ContainsKey (j)) { isFail = true; break; }
+                var condition = searchNecessaryConditions[j];
+                if (condition.starCount > necessaryShortStarDatas[j].Count) { isFail = true; break; }
+            }
+            if (isFail) return;
+            curSeeds++;
+            lastSeedId = galaxyData.seed;
+            LogFile (curMagCount, curBluePlanetCount, curOPlanetCount, necessaryShortStarDatas, logShortStarDatas, starCount);
+        }
+
+        readonly string ConstSingleTitle = "星系名字,星区数量,亮度,行星,距离,星系类型,是否环内行星,星球类型,最大重氢速率,卫星总数,潮汐锁定,是否有水,是否有硫酸,铁矿脉,铜矿脉,硅矿脉,钛矿脉,石矿脉,煤矿脉,原油涌泉,可燃冰矿,金伯利矿,分形硅矿,有机晶体矿,光栅石矿,刺笋矿脉,单极磁矿\n";
+        private  string CommonTitle      = "种子ID,星区数量,磁石总数,蓝巨星总数,0型恒星总数,星系数据1,星系数据2,星系数据3,星系数据4,星系数据5,星系数据6,星系数据7,星系数据8,星系数据9,星系数据10,星系数据11\n";
+
+        private string FetchLogStr (Dictionary<int, List<SearchCondition>> ShortStarDatas, bool isNecessary = true)
+        {
+            var str = "";
+            foreach (var item in ShortStarDatas)
+            {
+                for (int i = 0; i < item.Value.Count; i++)
+                {
+                    var data           = item.Value[i];
+                    var planetNameInfo = ";";
+                    foreach (var pair in data.planetNameCounts)
+                    {
+                        planetNameInfo += LogAllPlanetNameDictionary[pair.Key] + pair.Value + ";";
+                    }
+                    str += GetEnumName (data.starType) + data.starName + ";卫星" + data.planetCount1 + ";潮汐" + data.planetCount2 + planetNameInfo + ";最大重氢" + data.gasSpeed.ToString ("F3") + ";光度"
+                         + data.dysonLumino.ToString ("F4") + ";初始距离"
+                         + data.distanceToBirth.ToString ("F1") + ";戴森球" + (data.isInDsp ? "包括" : "不包括") + "1号行星;" + (data.isInDsp2 ? "包括" : "不包括") + "第二行星;"
+                         + "磁石：" + data.resourceCount[13] +  (data.hasWater ? ";有" : ";没有") + "水;" + (data.hasAcid ? "有" : "没有") + "硫酸";
+                    if (data.IsLogResource)
+                    {
+                        for (int k = 0; k < data.resourceCount.Length; k++)
                         {
-                            normalSearch ();
+                            var count = data.resourceCount[k];
+                            var name  = LDB.veins.dataArray[k];
+                            str += ";" + name + ":" + count + ";";
                         }
                     }
-                    else
-                    {
-                        normalSearch ();
-                    }
-                   
-                    break;
-                case 1 :
-                    startId  = int.Parse(seedID.Text);
-                    fileName = FileName.Text + "_single";
-                    logInit  = false;
-                    times    = int.Parse(searchTimes.Text);
-                    if (curThread != null)
-                        curThread.Abort();
-                    curThread = new Thread(SingleSearch);
-                    curThread.Start();
-                    break;
-                case 2 :
-                    onceCount       = int.Parse(searchOnceCount.Text);
-                    times           = int.Parse(searchTimes.Text);
-                    logInit         = false;
-                    curSeeds        = 0;
-                    lastSeedId      = 0;
-                    fileName        = FileName.Text;
-                    magCount        = int.Parse(MagCount.Text);
-                    bluePlanetCount = int.Parse (BluePlanetCount.Text);
-                    oPlanetCount    = int.Parse (OPlanetCount.Text);
-                    if (curThread != null)
-                        curThread.Abort();
-                    curThread = new Thread(SearchCustomId);
-                    curThread.Start();
-                    break;
+                    str += "(" + item.Key + "号" + (isNecessary ? "必须" : "仅记录") + "条件的第" + i + "个星系数据),";
+                }
             }
-           
+            return str;
+        }
+
+        private void LogFile (int curMagCount, int curBluePlanetCount, int curOPlanetCount, Dictionary<int, List<SearchCondition>> necessaryShortStar,
+            Dictionary<int, List<SearchCondition>> logShortStar, int starCount)
+        {
+            var str = "";
+            if (!logInit)
+            {
+                str     += CommonTitle;
+                logInit =  true;
+            }
+            str += lastSeedId + "," + starCount + "," + curMagCount + "," + curBluePlanetCount + "," + curOPlanetCount + ",";
+            str += FetchLogStr (necessaryShortStar);
+            str += FetchLogStr (logShortStar, false);
+            str += "\n";
+            File.AppendAllText (Environment.CurrentDirectory + "\\" + fileName + ".csv", str, Encoding.UTF8);
+        }
+
+        string GetStarTypeString(StarData star)
+        {
+            string typeString = "";
+            if (star.type == EStarType.GiantStar)
+                typeString = star.spectr > ESpectrType.K ? (star.spectr > ESpectrType.F ? (star.spectr != ESpectrType.A ? typeString + "蓝巨星" : typeString + "白巨星") : typeString + "黄巨星") : typeString + "红巨星";
+            else if (star.type == EStarType.WhiteDwarf)
+                typeString += "白矮星";
+            else if (star.type == EStarType.NeutronStar)
+                typeString += "中子星";
+            else if (star.type == EStarType.BlackHole)
+                typeString += "黑洞";
+            else if (star.type == EStarType.MainSeqStar)
+                typeString = typeString + star.spectr + "型恒星";
+            return typeString;
+        }
+
+        string GetPlanetTypeString (PlanetData planetData)
+        {
+            string     typeString = "未知";
+            ThemeProto themeProto = LDB.themes.Select(planetData.theme);
+            if (themeProto != null)
+                typeString = themeProto.DisplayName;
+            return typeString;
+        }
+
+        string GetPlanetSingularityString (PlanetData planetData)
+        {
+            string singularityString = "";
+            if (planetData.orbitAround > 0)
+                singularityString += "卫星";
+            if ((planetData.singularity & EPlanetSingularity.TidalLocked) != EPlanetSingularity.None)
+                singularityString += "潮汐锁定永昼永夜";
+            if ((planetData.singularity & EPlanetSingularity.TidalLocked2) != EPlanetSingularity.None)
+                singularityString += "潮汐锁定1:2";
+            if ((planetData.singularity & EPlanetSingularity.TidalLocked4) != EPlanetSingularity.None)
+                singularityString += "潮汐锁定1:4";
+            if ((planetData.singularity & EPlanetSingularity.LaySide) != EPlanetSingularity.None)
+                singularityString += "横躺自转";
+            if ((planetData.singularity & EPlanetSingularity.ClockwiseRotate) != EPlanetSingularity.None)
+                singularityString += "反向自转";
+            if ((planetData.singularity & EPlanetSingularity.MultipleSatellites) != EPlanetSingularity.None)
+                singularityString += "多卫星";
+            return singularityString;
+        }
+
+        void SingleSearch ()
+        {
+            startTime = DateTime.Now;
+            var singleTitle = ConstSingleTitle;
+            for (int k = curMinSearchStarCount; k <= curMaxSearchStarCount; k++)
+            {
+                GameDesc gd = new GameDesc ();
+                gd.SetForNewGame(UniverseGen.algoVersion, startId, k, 1, 1);
+                GalaxyData galaxyData = UniverseGen.CreateGalaxy (gd);
+                if (galaxyData == null) return;
+                for (int i = 0, max = galaxyData.stars.Length; i < max; i++)
+                {
+                    var  star    = galaxyData.stars[i];
+                    var  distanc = (float)(star.uPosition - galaxyData.stars[0].uPosition).magnitude / 2400000.0f;
+                    bool isInDsp = star.dysonRadius * 2 > star.planets[0].sunDistance;
+
+                    singleTitle += star.name + "," + k + "," + star.dysonLumino.ToString ("F4") + "," + star.planetCount + "," +
+                                   distanc.ToString ("F3") + "," + GetStarTypeString(star) + "," + (isInDsp ? "是" : "否") + ",";
+                    int   cxsdcount      = 0;
+                    int[] resource       = new int[LDB.veins.Length];
+                    bool  hasWater       = false;
+                    bool  hasAcid        = false;
+                    var   planetCount1   = 0;
+                    float gasSpeed       = 0;
+                    var   planetNameInfo = "";
+                    foreach (var planet in star.planets)
+                    {
+                        var counts = PlanetModelingManager.RefreshPlanetData (planet);
+                        if (counts != null)
+                        {
+                            for (int j = 0; j < LDB.veins.Length; j++)
+                                resource[j] += counts[j+1];
+                        }
+                        planetNameInfo += GetPlanetTypeString(planet);
+                        if (!string.IsNullOrEmpty (GetPlanetSingularityString (planet)))
+                            planetNameInfo += "-" + GetPlanetSingularityString (planet);
+                        planetNameInfo += ";";
+                        if (planet.waterItemId == 1000) hasWater = true;
+                        if (planet.waterItemId == 1116) hasAcid  = true;
+                        if (GetPlanetTypeString(planet) == "气态巨星")
+                        {
+                            if (gasSpeed < planet.gasSpeeds[1])
+                                gasSpeed = planet.gasSpeeds[1];
+                        }
+                        if (planet.orbitAroundPlanet != null) planetCount1++;
+                        if (GetPlanetSingularityString (planet).Contains ("潮汐锁定")) cxsdcount++;
+                    }
+                    singleTitle += planetNameInfo + "," + gasSpeed + "," + planetCount1 + "," + cxsdcount +
+                                   "," + (hasWater ? "是," : "否,") + (hasAcid ? "是," : "否,");
+                    for (int j = 0; j < LDB.veins.Length; j++)
+                        singleTitle += resource[j] + ",";
+                    singleTitle += "\n";
+                }
+            }
+            File.WriteAllText (Environment.CurrentDirectory + "\\" + fileName + ".csv", singleTitle, Encoding.UTF8);
+            var curTime = (DateTime.Now - startTime).TotalSeconds;
+            PostMessage (new
+            {
+                action = "searchComplete",
+                message = "成功写入单个种子 " + startId + " 的所有信息",
+                time = curTime,
+                progress = 1.0
+            });
         }
     }
 }

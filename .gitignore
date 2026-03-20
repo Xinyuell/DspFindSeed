@@ -10,8 +10,14 @@
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
 
+# Claude Code
+.claude/
+
 # Build results
+[Bb]in/
+[Dd]ebug/
 [Dd]ebugPublic/
+[Rr]elease/
 [Rr]eleases/
 x64/
 x86/
